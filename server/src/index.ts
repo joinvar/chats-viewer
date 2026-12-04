@@ -500,6 +500,7 @@ app.delete("/api/favorites", async (req, res) => {
 });
 
 app.get("/api/search", async (req, res) => {
+  noStore(res);
   try {
     const q = String(req.query.q ?? "");
     const projectId = req.query.projectId ? String(req.query.projectId) : undefined;

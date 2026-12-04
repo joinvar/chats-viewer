@@ -271,6 +271,13 @@ function extractTextSegments(e: Entry): TextSegment[] {
   return [];
 }
 
+function rowMatchesRole(rowRole: string, filter?: SearchRole): boolean {
+  if (!filter) return true;
+  if (filter === "user") return rowRole === "user";
+  // Agent = the AI chip: the reply and the thinking trace. Tool output is neither.
+  return rowRole === "assistant" || rowRole === "thinking";
+}
+
 export async function search(
   q: string,
   limit = 100,
@@ -293,7 +300,7 @@ export async function search(
       continue;
     if (since && (r.timestamp || "") < since) continue;
     if (until && (r.timestamp || "") > until) continue;
-    if (role && r.role !== role) continue;
+    if (!rowMatchesRole(r.role, role)) continue;
     const i = r.textLower.indexOf(ql);
     if (i < 0) continue;
     const snippet = makeSnippet(r.text, q);

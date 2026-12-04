@@ -214,7 +214,9 @@ export const api = {
     if (role !== "all") url += `&role=${encodeURIComponent(role)}`;
     if (since) url += `&since=${encodeURIComponent(since)}`;
     if (until) url += `&until=${encodeURIComponent(until)}`;
-    return j<SearchHit[]>(withSource(url, source));
+    // Search GETs must not be reused: a cached "不限" body would make
+    // the User / Agent dropdown look like it did nothing.
+    return j<SearchHit[]>(withSource(url, source), { cache: "no-store" });
   },
   deleteProject: (projectId: string, source: Source = "claude") =>
     del(withSource(`/api/projects/${encodeURIComponent(projectId)}`, source)),

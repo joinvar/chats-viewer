@@ -19,6 +19,14 @@ const ROLE_OPTIONS: Array<{ value: SearchRole; label: string; menuLabel: string 
   { value: "assistant", label: "Agent", menuLabel: "只看 Agent" },
 ];
 
+// Result chips: User / AI / Tool. Agent means the AI chip (reply and thinking).
+// Tool output stays out of both, so picking User or Agent actually changes the list.
+function matchesSearchRole(role: string, filter: SearchRole): boolean {
+  if (filter === "all") return true;
+  if (filter === "user") return role === "user";
+  return role === "assistant" || role === "thinking";
+}
+
 // How the result list is arranged. Purely client-side grouping of the same hits.
 type SearchGroupMode = "hit" | "session" | "project";
 const GROUP_MODE_KEY = "chats-viewer:search-group-mode";
@@ -244,7 +252,7 @@ export function SearchBar({
     // Drop roles that no longer match immediately so a slow in-flight
     // "不限" request can't keep showing Agent hits after the user picks User.
     if (roleFilter !== "all") {
-      setHits((prev) => prev.filter((h) => h.role === roleFilter));
+      setHits((prev) => prev.filter((h) => matchesSearchRole(h.role, roleFilter)));
     }
     // Ignore stale responses: changing role/time/scope/q cancels the previous
     // effect, but an already-in-flight fetch still resolves — without this
@@ -270,7 +278,9 @@ export function SearchBar({
           roleFilter
         );
         if (cancelled) return;
-        setHits(res);
+        // Keep the dropdown in charge even if a cached or stale payload
+        // comes back with every role mixed in.
+        setHits(res.filter((h) => matchesSearchRole(h.role, roleFilter)));
         // Record the query once a search actually ran (debounce fired).
         setHistory((prev) => pushHistory(q.trim(), prev));
       } catch {
@@ -345,9 +355,15 @@ export function SearchBar({
     [roleFilter]
   );
 
+  // Filter again at render. The stored list can still be briefly stale
+  // while a request is in flight; the screen should follow the dropdown.
+  const visibleHits = useMemo(
+    () => hits.filter((h) => matchesSearchRole(h.role, roleFilter)),
+    [hits, roleFilter]
+  );
   const sessionGroups = useMemo(
-    () => (groupMode === "hit" ? [] : groupHitsBySession(hits)),
-    [hits, groupMode]
+    () => (groupMode === "hit" ? [] : groupHitsBySession(visibleHits)),
+    [visibleHits, groupMode]
   );
   const projectGroups = useMemo(
     () => (groupMode === "project" ? groupSessionsByProject(sessionGroups) : []),
@@ -646,13 +662,13 @@ export function SearchBar({
             <span className="search-results-count">
               {loading
                 ? "Searching…"
-                : hits.length === 0
+                : visibleHits.length === 0
                 ? "No matches"
                 : groupMode === "hit"
-                ? `${hits.length} 条匹配`
+                ? `${visibleHits.length} 条匹配`
                 : groupMode === "session"
-                ? `${sessionGroups.length} 个对话 · ${hits.length} 条`
-                : `${projectGroups.length} 个项目 · ${sessionGroups.length} 对话 · ${hits.length} 条`}
+                ? `${sessionGroups.length} 个对话 · ${visibleHits.length} 条`
+                : `${projectGroups.length} 个项目 · ${sessionGroups.length} 对话 · ${visibleHits.length} 条`}
             </span>
             <div className="search-group-toggle" role="group" aria-label="结果分组">
               {GROUP_MODE_OPTIONS.map((opt) => (
@@ -686,12 +702,12 @@ export function SearchBar({
               ))}
             </div>
           )}
-          {loading && hits.length === 0 && <div className="hint">Searching…</div>}
-          {!loading && hits.length === 0 && (
+          {loading && visibleHits.length === 0 && <div className="hint">Searching…</div>}
+          {!loading && visibleHits.length === 0 && (
             <div className="hint">No matches</div>
           )}
-          {hits.length > 0 && groupMode === "hit" &&
-            hits.map((h) => (
+          {visibleHits.length > 0 && groupMode === "hit" &&
+            visibleHits.map((h) => (
               <HitRow
                 key={hitKey(h)}
                 hit={h}
@@ -700,7 +716,7 @@ export function SearchBar({
                 onOpen={openHit}
               />
             ))}
-          {hits.length > 0 && groupMode === "session" &&
+          {visibleHits.length > 0 && groupMode === "session" &&
             sessionGroups.map((g) => (
               <SessionGroupBlock
                 key={g.key}
@@ -712,7 +728,7 @@ export function SearchBar({
                 showProjectHint
               />
             ))}
-          {hits.length > 0 && groupMode === "project" &&
+          {visibleHits.length > 0 && groupMode === "project" &&
             projectGroups.map((pg) => {
               const expanded = !collapsed.has(pg.key);
               return (
