@@ -44,6 +44,7 @@ function loadSelection(view: View): Selection {
     e?.source === "cursor" ||
     e?.source === "codex" ||
     e?.source === "grok" ||
+    e?.source === "grok-cursor" ||
     e?.source === "antigravity" ||
     e?.source === "orca"
       ? e.source
@@ -103,6 +104,7 @@ function loadView(): View {
       s === "claude" ||
       s === "codex" ||
       s === "grok" ||
+      s === "grok-cursor" ||
       s === "antigravity" ||
       s === "orca" ||
       s === "all" ||
@@ -133,6 +135,7 @@ function sourceTitle(source: Source): string {
   if (source === "cursor") return "Cursor";
   if (source === "codex") return "Codex";
   if (source === "grok") return "Grok";
+  if (source === "grok-cursor") return "grok-cursor";
   if (source === "antigravity") return "Antigravity";
   if (source === "orca") return "Orca 对话";
   return "Claude Code";
@@ -414,6 +417,8 @@ export default function App() {
         ? `~/.codex/sessions（当前项目匹配的所有 session 文件）`
         : src === "grok"
         ? `~/.grok/sessions/${p.id}`
+        : src === "grok-cursor"
+        ? `~/.grok-cursor/agent-host/projects/${p.id}/agent-transcripts`
         : src === "antigravity"
         ? `~/.gemini/antigravity-cli 里这个工作区的对话（不会删工作区里的代码）`
         : `~/.claude/projects/${p.id}`;
@@ -468,7 +473,7 @@ export default function App() {
     const src = s.source ?? activeSource;
     const pid = s.projectId ?? projectId;
     if (!pid) return;
-    if (src === "cursor" || src === "orca") {
+    if (src === "cursor" || src === "grok-cursor" || src === "orca") {
       setError(
         src === "orca"
           ? "Orca 对话存在它自己的数据库里，这里只查看，不改名。"
@@ -522,6 +527,8 @@ export default function App() {
         ? `~/.codex/sessions 中的 Codex session ${s.sessionId}`
         : src === "grok"
         ? `~/.grok/sessions/${pid}/${s.sessionId}/`
+        : src === "grok-cursor"
+        ? `~/.grok-cursor/agent-host/projects/${pid}/agent-transcripts/${s.sessionId}/`
         : src === "antigravity"
         ? `~/.gemini/antigravity-cli/conversations/${s.sessionId}.db`
         : `${s.sessionId}.jsonl`;

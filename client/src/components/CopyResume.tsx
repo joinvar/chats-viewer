@@ -18,6 +18,8 @@ export function CopyResume(props: {
       ? `cursor-agent --resume=${sessionId} --yolo`
       : source === "grok"
       ? `grok --resume=${sessionId} --permission-mode bypassPermissions`
+      : source === "grok-cursor"
+      ? `$env:GROK_HOME="$env:USERPROFILE\\.grok-cursor"; grok --resume=${sessionId} --permission-mode bypassPermissions`
       : source === "antigravity"
       ? `agy --conversation=${sessionId} --dangerously-skip-permissions`
       : source === "orca"

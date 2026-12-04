@@ -30,9 +30,24 @@ import { evictCachedProject, evictCachedSession, summarizeCached } from "./summa
  * We normalize into the same Transcript shape as Claude/Cursor/Codex so the
  * rest of the viewer stays source-agnostic.
  */
-export const GROK_HOME = process.env.GROK_HOME
-  ? path.resolve(process.env.GROK_HOME)
-  : path.join(os.homedir(), ".grok");
+/**
+ * Original Grok lives in ~/.grok. grok-cursor sets GROK_HOME to ~/.grok-cursor
+ * for its own process tree; inheriting that would hide the original chats.
+ * A GROK_HOME that points somewhere else is still honored.
+ */
+function resolveOriginalGrokHome(): string {
+  const fallback = path.join(os.homedir(), ".grok");
+  const fromEnv = process.env.GROK_HOME ? path.resolve(process.env.GROK_HOME) : "";
+  if (!fromEnv) return fallback;
+  const cursorHome = process.env.GROK_CURSOR_HOME
+    ? path.resolve(process.env.GROK_CURSOR_HOME)
+    : path.join(os.homedir(), ".grok-cursor");
+  const same =
+    path.normalize(fromEnv).toLowerCase() === path.normalize(cursorHome).toLowerCase();
+  return same ? fallback : fromEnv;
+}
+
+export const GROK_HOME = resolveOriginalGrokHome();
 export const GROK_SESSIONS_ROOT = path.join(GROK_HOME, "sessions");
 
 function projectDir(projectId: string): string {

@@ -6,7 +6,7 @@ import type { Source } from "../api";
 // aggregated ("all") view.
 export function ToolIcon({ source, size = 18 }: { source: Source; size?: number }) {
   if (source === "codex") return <CodexIcon size={size} />;
-  if (source === "cursor") return <CursorIcon size={size} />;
+  if (source === "cursor" || source === "grok-cursor") return <CursorIcon size={size} />;
   if (source === "grok") return <GrokIcon size={size} />;
   if (source === "antigravity") return <AntigravityIcon size={size} />;
   if (source === "orca") return <OrcaIcon size={size} />;

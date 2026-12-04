@@ -25,6 +25,7 @@ const OPTIONS: Option[] = [
   { value: "orca", label: "Orca 对话", icon: <ToolIcon source="orca" /> },
   { value: "antigravity", label: "Antigravity", icon: <ToolIcon source="antigravity" /> },
   { value: "grok", label: "Grok", icon: <ToolIcon source="grok" /> },
+  { value: "grok-cursor", label: "grok-cursor", icon: <ToolIcon source="grok-cursor" /> },
   { value: "codex", label: "Codex", icon: <ToolIcon source="codex" /> },
   { value: "claude", label: "Claude Code", icon: <ToolIcon source="claude" /> },
   { value: "cursor", label: "Cursor", icon: <ToolIcon source="cursor" /> },

@@ -595,6 +595,8 @@ export function SearchBar({
               ? "搜索 Codex 对话…"
               : source === "grok"
               ? "搜索 Grok 对话…"
+              : source === "grok-cursor"
+              ? "搜索 grok-cursor 对话…"
               : source === "antigravity"
               ? "搜索 Antigravity 对话…"
               : source === "orca"
@@ -1160,6 +1162,7 @@ function isToolSource(value: string): value is ToolSource {
     value === "cursor" ||
     value === "codex" ||
     value === "grok" ||
+    value === "grok-cursor" ||
     value === "antigravity" ||
     value === "orca"
   );

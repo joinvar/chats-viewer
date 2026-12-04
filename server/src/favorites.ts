@@ -6,6 +6,7 @@ import { listSessions } from "./projects.js";
 import { listCursorSessions } from "./cursor.js";
 import { listCodexSessions } from "./codex.js";
 import { listGrokSessions } from "./grok.js";
+import { listGrokCursorSessions } from "./grokCursor.js";
 import { listAntigravitySessions } from "./antigravity.js";
 import { listOrcaSessions } from "./orca.js";
 
@@ -58,6 +59,7 @@ function parseKey(body: unknown): { source: ToolSource; projectId: string; sessi
     source !== "cursor" &&
     source !== "codex" &&
     source !== "grok" &&
+    source !== "grok-cursor" &&
     source !== "antigravity" &&
     source !== "orca"
   ) {
@@ -85,6 +87,7 @@ function isRecord(x: unknown): x is FavoriteRecord {
       o.source === "cursor" ||
       o.source === "codex" ||
       o.source === "grok" ||
+      o.source === "grok-cursor" ||
       o.source === "antigravity" ||
       o.source === "orca") &&
     typeof o.projectId === "string" &&
@@ -155,6 +158,7 @@ async function sessionsFor(source: ToolSource, projectId: string): Promise<Sessi
   if (source === "cursor") return listCursorSessions(projectId);
   if (source === "codex") return listCodexSessions(projectId);
   if (source === "grok") return listGrokSessions(projectId);
+  if (source === "grok-cursor") return listGrokCursorSessions(projectId);
   if (source === "antigravity") return listAntigravitySessions(projectId);
   if (source === "orca") return listOrcaSessions(projectId);
   return listSessions(projectId);

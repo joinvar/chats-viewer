@@ -3,6 +3,11 @@ import type { PageResult, ProjectSummary, SessionSummary, ToolSource } from "./t
 import { listProjects, listSessions, PROJECTS_ROOT } from "./projects.js";
 import { promptOnlyProjectIds } from "./claudeHistory.js";
 import { listCursorProjects, listCursorSessions, CURSOR_PROJECTS_ROOT } from "./cursor.js";
+import {
+  listGrokCursorProjects,
+  listGrokCursorSessions,
+  GROK_CURSOR_PROJECTS_ROOT,
+} from "./grokCursor.js";
 import { listCodexProjects, listCodexSessions, listCodexFiles } from "./codex.js";
 import { listGrokProjects, listGrokSessions, GROK_SESSIONS_ROOT } from "./grok.js";
 import { listAntigravityProjects, listAntigravitySessions } from "./antigravity.js";
@@ -45,11 +50,12 @@ let allProjectsCache: { at: number; projects: ProjectSummary[] } | null = null;
 let allProjectsInflight: Promise<ProjectSummary[]> | null = null;
 
 async function computeAllProjects(): Promise<ProjectSummary[]> {
-  const [claude, cursor, codex, grok, antigravity, orca] = await Promise.all([
+  const [claude, cursor, codex, grok, grokCursor, antigravity, orca] = await Promise.all([
     listProjects().catch(() => [] as ProjectSummary[]),
     listCursorProjects().catch(() => [] as ProjectSummary[]),
     listCodexProjects().catch(() => [] as ProjectSummary[]),
     listGrokProjects().catch(() => [] as ProjectSummary[]),
+    listGrokCursorProjects().catch(() => [] as ProjectSummary[]),
     listAntigravityProjects().catch(() => [] as ProjectSummary[]),
     listOrcaProjects().catch(() => [] as ProjectSummary[]),
   ]);
@@ -58,6 +64,7 @@ async function computeAllProjects(): Promise<ProjectSummary[]> {
     ...tagProjects(cursor, "cursor"),
     ...tagProjects(codex, "codex"),
     ...tagProjects(grok, "grok"),
+    ...tagProjects(grokCursor, "grok-cursor"),
     ...tagProjects(antigravity, "antigravity"),
     ...tagProjects(orca, "orca"),
   ];
@@ -105,6 +112,8 @@ async function listProjectIds(source: ToolSource): Promise<string[]> {
   const root =
     source === "cursor"
       ? CURSOR_PROJECTS_ROOT
+      : source === "grok-cursor"
+      ? GROK_CURSOR_PROJECTS_ROOT
       : source === "grok"
       ? GROK_SESSIONS_ROOT
       : PROJECTS_ROOT;
@@ -125,6 +134,8 @@ async function sessionsForSource(source: ToolSource): Promise<SessionSummary[]> 
   const listSessionsFn =
     source === "cursor"
       ? listCursorSessions
+      : source === "grok-cursor"
+      ? listGrokCursorSessions
       : source === "codex"
       ? listCodexSessions
       : source === "grok"
@@ -164,6 +175,7 @@ async function computeAllSessions(): Promise<SessionSummary[]> {
     timedSource("cursor"),
     timedSource("codex"),
     timedSource("grok"),
+    timedSource("grok-cursor"),
     timedSource("antigravity"),
     timedSource("orca"),
   ]);

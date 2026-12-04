@@ -9,7 +9,14 @@ import type {
   FavoriteRecord,
 } from "./types";
 
-export type Source = "claude" | "cursor" | "codex" | "grok" | "antigravity" | "orca";
+export type Source =
+  | "claude"
+  | "cursor"
+  | "codex"
+  | "grok"
+  | "grok-cursor"
+  | "antigravity"
+  | "orca";
 // The top selector also offers the aggregated cross-tool view and favorites.
 export type View = Source | "all" | "favorites";
 export type ProjectSearchScope = { source: Source; projectId: string };

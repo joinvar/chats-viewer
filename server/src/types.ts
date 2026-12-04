@@ -78,7 +78,14 @@ export interface SystemEntry extends BaseEntry {
 
 export type Entry = UserEntry | AssistantEntry | AttachmentEntry | SystemEntry;
 
-export type ToolSource = "claude" | "cursor" | "codex" | "grok" | "antigravity" | "orca";
+export type ToolSource =
+  | "claude"
+  | "cursor"
+  | "codex"
+  | "grok"
+  | "grok-cursor"
+  | "antigravity"
+  | "orca";
 
 export interface SessionMeta {
   sessionId: string;

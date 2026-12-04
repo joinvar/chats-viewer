@@ -35,6 +35,15 @@ import {
   CURSOR_PROJECTS_ROOT,
 } from "./cursor.js";
 import {
+  listGrokCursorProjects,
+  listGrokCursorSessions,
+  grokCursorSessionFilePath,
+  parseGrokCursorSession,
+  deleteGrokCursorProject,
+  deleteGrokCursorSession,
+  GROK_CURSOR_PROJECTS_ROOT,
+} from "./grokCursor.js";
+import {
   listCodexProjects,
   listCodexSessions,
   codexSessionFilePath,
@@ -101,12 +110,13 @@ app.use((req, res, next) => {
   next();
 });
 
-type Source = "claude" | "cursor" | "codex" | "grok" | "antigravity" | "orca";
+type Source = "claude" | "cursor" | "codex" | "grok" | "grok-cursor" | "antigravity" | "orca";
 function pickSource(req: express.Request): Source {
   const s = req.query.source;
   if (s === "codex") return "codex";
   if (s === "cursor") return "cursor";
   if (s === "grok") return "grok";
+  if (s === "grok-cursor") return "grok-cursor";
   if (s === "antigravity") return "antigravity";
   if (s === "orca") return "orca";
   return "claude";
@@ -131,6 +141,7 @@ function parseProjectScopes(value: unknown): ProjectSearchScope[] | undefined {
         source === "cursor" ||
         source === "codex" ||
         source === "grok" ||
+        source === "grok-cursor" ||
         source === "antigravity" ||
         source === "orca") &&
       typeof projectId === "string" &&
@@ -224,6 +235,8 @@ app.get("/api/projects", async (req, res) => {
         ? await listCodexProjects()
         : src === "grok"
         ? await listGrokProjects()
+        : src === "grok-cursor"
+        ? await listGrokCursorProjects()
         : src === "antigravity"
         ? await listAntigravityProjects()
         : src === "orca"
@@ -248,6 +261,8 @@ app.get("/api/projects/:id/sessions", async (req, res) => {
         ? await listCodexSessions(req.params.id)
         : src === "grok"
         ? await listGrokSessions(req.params.id)
+        : src === "grok-cursor"
+        ? await listGrokCursorSessions(req.params.id)
         : src === "antigravity"
         ? await listAntigravitySessions(req.params.id)
         : src === "orca"
@@ -269,6 +284,8 @@ app.get("/api/sessions/:projectId/:sessionId", async (req, res) => {
         ? await codexSessionFilePath(req.params.projectId, req.params.sessionId)
         : src === "grok"
         ? grokSessionFilePath(req.params.projectId, req.params.sessionId)
+        : src === "grok-cursor"
+        ? grokCursorSessionFilePath(req.params.projectId, req.params.sessionId)
         : src === "antigravity"
         ? antigravitySessionFilePath(req.params.projectId, req.params.sessionId)
         : src === "orca"
@@ -291,6 +308,8 @@ app.get("/api/sessions/:projectId/:sessionId", async (req, res) => {
         ? await parseCodexSession(req.params.projectId, req.params.sessionId, file)
         : src === "grok"
         ? await parseGrokSession(req.params.projectId, req.params.sessionId, file)
+        : src === "grok-cursor"
+        ? await parseGrokCursorSession(req.params.projectId, req.params.sessionId, file)
         : src === "antigravity"
         ? await parseAntigravitySession(req.params.projectId, req.params.sessionId, file)
         : src === "orca"
@@ -309,6 +328,7 @@ app.delete("/api/projects/:id", async (req, res) => {
     if (src === "cursor") await deleteCursorProject(req.params.id);
     else if (src === "codex") await deleteCodexProject(req.params.id);
     else if (src === "grok") await deleteGrokProject(req.params.id);
+    else if (src === "grok-cursor") await deleteGrokCursorProject(req.params.id);
     else if (src === "antigravity") await deleteAntigravityProject(req.params.id);
     else if (src === "orca") await deleteOrcaProject(req.params.id);
     else await deleteProject(req.params.id);
@@ -325,6 +345,8 @@ app.delete("/api/sessions/:projectId/:sessionId", async (req, res) => {
     if (src === "cursor") await deleteCursorSession(req.params.projectId, req.params.sessionId);
     else if (src === "codex") await deleteCodexSession(req.params.projectId, req.params.sessionId);
     else if (src === "grok") await deleteGrokSession(req.params.projectId, req.params.sessionId);
+    else if (src === "grok-cursor")
+      await deleteGrokCursorSession(req.params.projectId, req.params.sessionId);
     else if (src === "antigravity")
       await deleteAntigravitySession(req.params.projectId, req.params.sessionId);
     else if (src === "orca")
@@ -386,6 +408,8 @@ app.post("/api/reveal", async (req, res) => {
           ? await codexSessionFilePath(projectId, sessionId)
           : src === "grok"
           ? grokSessionFilePath(projectId, sessionId)
+          : src === "grok-cursor"
+          ? grokCursorSessionFilePath(projectId, sessionId)
           : src === "antigravity"
           ? antigravitySessionFilePath(projectId, sessionId)
           : src === "orca"
@@ -400,6 +424,12 @@ app.post("/api/reveal", async (req, res) => {
       isFile = false;
     } else if (src === "grok") {
       target = resolveWithinRoot(GROK_SESSIONS_ROOT, projectId);
+      isFile = false;
+    } else if (src === "grok-cursor") {
+      target = path.join(
+        resolveWithinRoot(GROK_CURSOR_PROJECTS_ROOT, projectId),
+        "agent-transcripts"
+      );
       isFile = false;
     } else if (src === "antigravity") {
       target = await antigravityProjectRevealPath(projectId);

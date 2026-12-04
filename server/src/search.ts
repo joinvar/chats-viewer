@@ -2,11 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { PROJECTS_ROOT } from "./projects.js";
 import { parseSession } from "./parser.js";
-import {
-  CURSOR_PROJECTS_ROOT,
-  parseCursorSession,
-  cursorSessionFilePath,
-} from "./cursor.js";
+import { parseCursorSession, enumerateCursorFiles } from "./cursor.js";
+import { parseGrokCursorSession, enumerateGrokCursorFiles } from "./grokCursor.js";
 import {
   CODEX_SESSIONS_ROOT,
   listCodexFiles,
@@ -18,7 +15,14 @@ import { listOrcaFiles, parseOrcaSession } from "./orca.js";
 import { getPromptOnlyTranscript, promptOnlySnapshot } from "./claudeHistory.js";
 import type { SearchHit, Entry, ContentBlock } from "./types.js";
 
-export type SearchSource = "claude" | "cursor" | "codex" | "grok" | "antigravity" | "orca";
+export type SearchSource =
+  | "claude"
+  | "cursor"
+  | "codex"
+  | "grok"
+  | "grok-cursor"
+  | "antigravity"
+  | "orca";
 export type SearchRole = "user" | "assistant";
 export interface ProjectSearchScope {
   source: SearchSource;
@@ -57,6 +61,7 @@ const indexes: Record<SearchSource, SourceIndex> = {
   cursor: { rows: [], metas: {}, mtimes: {}, lastBuild: 0 },
   codex: { rows: [], metas: {}, mtimes: {}, lastBuild: 0 },
   grok: { rows: [], metas: {}, mtimes: {}, lastBuild: 0 },
+  "grok-cursor": { rows: [], metas: {}, mtimes: {}, lastBuild: 0 },
   antigravity: { rows: [], metas: {}, mtimes: {}, lastBuild: 0 },
   orca: { rows: [], metas: {}, mtimes: {}, lastBuild: 0 },
 };
@@ -99,31 +104,13 @@ async function claudeEnumerate(): Promise<
 async function cursorEnumerate(): Promise<
   Array<{ projectId: string; sessionId: string; file: string; mtime: number }>
 > {
-  if (!fs.existsSync(CURSOR_PROJECTS_ROOT)) return [];
-  const out: Array<{ projectId: string; sessionId: string; file: string; mtime: number }> = [];
-  const projDirs = await fs.promises.readdir(CURSOR_PROJECTS_ROOT, { withFileTypes: true });
-  for (const d of projDirs) {
-    if (!d.isDirectory()) continue;
-    const projectId = d.name;
-    const tdir = path.join(CURSOR_PROJECTS_ROOT, projectId, "agent-transcripts");
-    let chatDirs: fs.Dirent[];
-    try {
-      chatDirs = await fs.promises.readdir(tdir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const c of chatDirs) {
-      if (!c.isDirectory()) continue;
-      const file = cursorSessionFilePath(projectId, c.name);
-      try {
-        const st = await fs.promises.stat(file);
-        out.push({ projectId, sessionId: c.name, file, mtime: st.mtimeMs });
-      } catch {
-        // ignore
-      }
-    }
-  }
-  return out;
+  return enumerateCursorFiles();
+}
+
+async function grokCursorEnumerate(): Promise<
+  Array<{ projectId: string; sessionId: string; file: string; mtime: number }>
+> {
+  return enumerateGrokCursorFiles();
 }
 
 async function codexEnumerate(): Promise<
@@ -170,6 +157,8 @@ async function ensureIndex(source: SearchSource): Promise<void> {
       ? await codexEnumerate()
       : source === "grok"
       ? await grokEnumerate()
+      : source === "grok-cursor"
+      ? await grokCursorEnumerate()
       : source === "antigravity"
       ? await antigravityEnumerate()
       : source === "orca"
@@ -213,6 +202,8 @@ async function ensureIndex(source: SearchSource): Promise<void> {
         ? await getPromptOnlyTranscript(projectId, sessionId)
         : source === "cursor"
         ? await parseCursorSession(projectId, sessionId, file)
+        : source === "grok-cursor"
+        ? await parseGrokCursorSession(projectId, sessionId, file)
         : source === "codex"
         ? await parseCodexSession(projectId, sessionId, file)
         : source === "grok"
@@ -342,11 +333,12 @@ export async function searchAll(
     if (!projectScopes) return projectId;
     return projectScopes.filter((s) => s.source === source).map((s) => s.projectId);
   };
-  const [claude, cursor, codex, grok, antigravity, orca] = await Promise.all([
+  const [claude, cursor, codex, grok, grokCursor, antigravity, orca] = await Promise.all([
     search(q, limit, "claude", scopedIds("claude"), since, until, role),
     search(q, limit, "cursor", scopedIds("cursor"), since, until, role),
     search(q, limit, "codex", scopedIds("codex"), since, until, role),
     search(q, limit, "grok", scopedIds("grok"), since, until, role),
+    search(q, limit, "grok-cursor", scopedIds("grok-cursor"), since, until, role),
     search(q, limit, "antigravity", scopedIds("antigravity"), since, until, role),
     search(q, limit, "orca", scopedIds("orca"), since, until, role),
   ]);
@@ -357,6 +349,7 @@ export async function searchAll(
     ...tag(cursor, "cursor"),
     ...tag(codex, "codex"),
     ...tag(grok, "grok"),
+    ...tag(grokCursor, "grok-cursor"),
     ...tag(antigravity, "antigravity"),
     ...tag(orca, "orca"),
   ];

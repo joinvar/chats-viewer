@@ -201,6 +201,7 @@ export function SessionList(props: {
                     {onRename &&
                       !missing &&
                       rowSource !== "cursor" &&
+                      rowSource !== "grok-cursor" &&
                       rowSource !== "orca" &&
                       !s.promptOnly && (
                       <button
