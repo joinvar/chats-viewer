@@ -38,6 +38,9 @@ export function cleanSessionTitle(
   maxLen = 60
 ): string {
   if (!raw) return "";
+  // Codex injects this before the user's first line. Callers fall through
+  // when this returns "".
+  if (raw.trim().startsWith("# AGENTS.md instructions")) return "";
   let s = raw;
   s = s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
   // <command-message> just repeats command-name's content, drop the whole

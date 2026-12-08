@@ -178,24 +178,61 @@ export async function listCodexFiles(): Promise<CodexFileInfo[]> {
   return codexFilesInflight;
 }
 
-async function readCodexTitles(): Promise<Record<string, CodexTitle>> {
-  if (!fs.existsSync(CODEX_INDEX_PATH)) return {};
-  const out: Record<string, CodexTitle> = {};
-  const stream = fs.createReadStream(CODEX_INDEX_PATH, { encoding: "utf8" });
+// Orca runs Codex with its own CODEX_HOME, but junctions `sessions` at the
+// real ~/.codex/sessions. Thread names stay in the real home's
+// session_index.jsonl; the overlay index only has a handful of newer rows.
+// Read both, and let the newer named row win.
+function codexTitleIndexPaths(): string[] {
+  const primary = path.resolve(CODEX_INDEX_PATH);
+  const extra: string[] = [];
+  try {
+    const linked = path.resolve(
+      path.dirname(fs.realpathSync(CODEX_SESSIONS_ROOT)),
+      "session_index.jsonl"
+    );
+    if (linked.toLowerCase() !== primary.toLowerCase()) extra.push(linked);
+  } catch {
+    // sessions directory is missing
+  }
+  // Primary last so an equal timestamp keeps the active home's name.
+  return [...extra, primary];
+}
+
+function preferCodexTitle(prev: CodexTitle | undefined, next: CodexTitle): CodexTitle {
+  if (!next.threadName) return prev?.threadName ? prev : next;
+  if (!prev?.threadName) return next;
+  const prevAt = prev.updatedAt ?? "";
+  const nextAt = next.updatedAt ?? "";
+  return nextAt >= prevAt ? next : prev;
+}
+
+async function readCodexTitleFile(
+  indexPath: string,
+  out: Record<string, CodexTitle>
+): Promise<void> {
+  if (!fs.existsSync(indexPath)) return;
+  const stream = fs.createReadStream(indexPath, { encoding: "utf8" });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
   try {
     for await (const line of rl) {
       const o = parseJsonLine(line);
-      if (!o) continue;
-      if (typeof o.id !== "string") continue;
-      out[o.id] = {
-        threadName: typeof o.thread_name === "string" ? o.thread_name : undefined,
+      if (!o || typeof o.id !== "string") continue;
+      const threadName = typeof o.thread_name === "string" ? o.thread_name.trim() : "";
+      out[o.id] = preferCodexTitle(out[o.id], {
+        threadName: threadName || undefined,
         updatedAt: normalizeTimestamp(o.updated_at),
-      };
+      });
     }
   } finally {
     rl.close();
     stream.destroy();
+  }
+}
+
+async function readCodexTitles(): Promise<Record<string, CodexTitle>> {
+  const out: Record<string, CodexTitle> = {};
+  for (const indexPath of codexTitleIndexPaths()) {
+    await readCodexTitleFile(indexPath, out);
   }
   return out;
 }
@@ -282,7 +319,12 @@ async function summarizeCodexSession(
       const text = extractCodexText(payload.content);
       if (payload.role === "user" && isSyntheticCodexUserText(text)) continue;
       summary.messageCount++;
-      if (payload.role === "user" && !summary.firstUserText && text) {
+      if (
+        payload.role === "user" &&
+        !summary.firstUserText &&
+        text &&
+        !isAgentsInstructionText(text)
+      ) {
         summary.firstUserText = text.slice(0, 300);
       }
     }
@@ -597,6 +639,12 @@ function extractCodexReasoning(payload: any): string {
 function isSyntheticCodexUserText(text: string): boolean {
   const trimmed = text.trim();
   return trimmed.startsWith("<environment_context>");
+}
+
+// Codex prepends the project AGENTS.md as a user message. It is not the
+// conversation, so it must not become the sidebar title.
+function isAgentsInstructionText(text: string): boolean {
+  return text.trim().startsWith("# AGENTS.md instructions");
 }
 
 function parseArguments(value: unknown): unknown {
