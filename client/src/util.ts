@@ -26,6 +26,23 @@ export function stripSystemReminders(s: string): string {
   return s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
 }
 
+// Orca wakes an agent with this canned user line when another agent sends
+// mail. The person did not type it. Kept strict so a real message that merely
+// mentions the sentence is left alone.
+const ORCHESTRATION_PING =
+  /^You have \d+ orchestration messages?\.\s*Run `orca orchestration check [^`]+`\.?\s*$/i;
+
+export function isOrchestrationPingText(raw: string | undefined | null): boolean {
+  if (!raw) return false;
+  const t = stripSystemReminders(raw).trim();
+  if (!t || t.length > 400) return false;
+  return ORCHESTRATION_PING.test(t);
+}
+
+export function orchestrationPingLabel(count: number): string {
+  return `Agent 互发 · ${count} 条`;
+}
+
 // Strip Claude Code's system wrapper tags from a raw first-user-message so it
 // can be shown as a session title. Examples:
 //   <command-name>/clear</command-name><command-args></command-args>  → "/clear"
@@ -41,6 +58,8 @@ export function cleanSessionTitle(
   // Codex injects this before the user's first line. Callers fall through
   // when this returns "".
   if (raw.trim().startsWith("# AGENTS.md instructions")) return "";
+  // Agent-to-agent wake-up. Not a session title.
+  if (isOrchestrationPingText(raw)) return "";
   let s = raw;
   s = s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
   // <command-message> just repeats command-name's content, drop the whole
@@ -110,4 +129,20 @@ export function isToolResultEntry(e: Entry): boolean {
   if (typeof c === "string") return false;
   if (!Array.isArray(c) || c.length === 0) return false;
   return (c as ContentBlock[]).every((b) => b.type === "tool_result");
+}
+
+export function userEntryText(e: Entry): string {
+  if (e.kind !== "user") return "";
+  const c = e.content;
+  if (typeof c === "string") return c;
+  if (!Array.isArray(c)) return "";
+  const parts: string[] = [];
+  for (const b of c) {
+    if (b.type === "text" && b.text) parts.push(b.text);
+  }
+  return parts.join("\n");
+}
+
+export function isOrchestrationPingEntry(e: Entry): boolean {
+  return e.kind === "user" && isOrchestrationPingText(userEntryText(e));
 }

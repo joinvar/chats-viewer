@@ -15,7 +15,9 @@ import {
   cleanSessionTitle,
   formatTime,
   hasMeaningfulTitle,
+  isOrchestrationPingEntry,
   isToolResultEntry,
+  orchestrationPingLabel,
 } from "../util";
 import type { Source } from "../api";
 
@@ -671,6 +673,12 @@ export function TranscriptView(props: {
 // natural-language dialog like the Claude.ai chat view. Click the
 // placeholder to expand the run into individual chips when you actually
 // need to see what happened.
+//
+// Agent-to-agent wake-ups ("You have N orchestration message…") are not
+// part of that tool run. They are meaningless on their own and repeat once
+// per mail check, so every one between two things you actually typed is
+// folded into a single "Agent 互发 · N 条" chip, shown just before your
+// next message.
 type RenderItem =
   | { kind: "single"; entry: Entry }
   | { kind: "group"; entries: Entry[] };
@@ -678,20 +686,33 @@ type RenderItem =
 function groupPathEntries(entries: Entry[]): RenderItem[] {
   const out: RenderItem[] = [];
   let run: Entry[] = [];
-  const flush = () => {
+  let pings: Entry[] = [];
+  const flushTools = () => {
     if (run.length === 0) return;
     out.push({ kind: "group", entries: run });
     run = [];
   };
+  const flushPings = () => {
+    if (pings.length === 0) return;
+    out.push({ kind: "group", entries: pings });
+    pings = [];
+  };
   for (const e of entries) {
+    if (isOrchestrationPingEntry(e)) {
+      flushTools();
+      pings.push(e);
+      continue;
+    }
     if (isPureToolEntry(e)) {
       run.push(e);
-    } else {
-      flush();
-      out.push({ kind: "single", entry: e });
+      continue;
     }
+    flushTools();
+    if (e.kind === "user") flushPings();
+    out.push({ kind: "single", entry: e });
   }
-  flush();
+  flushTools();
+  flushPings();
   return out;
 }
 
@@ -712,15 +733,16 @@ function ToolGroupChip({
     scrollToUuid != null && entries.some((e) => e.uuid === scrollToUuid);
   const [userExpanded, setUserExpanded] = useState(false);
   const expanded = userExpanded || containsScroll;
+  const pingOnly = entries.every(isOrchestrationPingEntry);
   if (expanded) {
     return (
       <div className="tool-group expanded">
         <button
           className="tool-group-collapse"
           onClick={() => setUserExpanded(false)}
-          title="收起组"
+          title={pingOnly ? "收起 Agent 互发" : "收起组"}
         >
-          ▾ 收起 {entries.length} 步
+          ▾ 收起 {entries.length} {pingOnly ? "条" : "步"}
         </button>
         {entries.map((e) => (
           <EntryView
@@ -735,14 +757,20 @@ function ToolGroupChip({
   }
   const first = entries[0];
   const typeSummary = summarizeGroupTypes(entries);
+  const summary = pingOnly
+    ? orchestrationPingLabel(entries.length)
+    : `··· ${entries.length} 步`;
+  const title = pingOnly
+    ? `${entries.length} 条 Agent 之间的消息 — 点击展开`
+    : `${entries.length} 步：${typeSummary} — 点击展开`;
   return (
     <button
       id={"e-" + first.uuid}
       className="entry entry-chip entry-chip-group"
       onClick={() => setUserExpanded(true)}
-      title={`${entries.length} 步：${typeSummary} — 点击展开`}
+      title={title}
     >
-      <span className="chip-summary">··· {entries.length} 步</span>
+      <span className="chip-summary">{summary}</span>
     </button>
   );
 }
@@ -827,6 +855,7 @@ function summarizeGroupTypes(entries: Entry[]): string {
 function entryTypeLabel(e: Entry): string {
   if (e.kind === "attachment") return e.attachment?.type ?? "attachment";
   if (e.kind === "user") {
+    if (isOrchestrationPingEntry(e)) return "互发";
     const blocks = e.content as ContentBlock[];
     const tr = blocks.find((b) => b.type === "tool_result") as
       | ToolResultBlock

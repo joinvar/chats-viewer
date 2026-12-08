@@ -21,6 +21,7 @@ import {
   formatTime,
   stripSystemReminders,
   isToolResultEntry,
+  isOrchestrationPingEntry,
   summarizeToolInput,
 } from "../util";
 
@@ -88,13 +89,15 @@ export function EntryView({
 
 // True when an entry carries only tool plumbing or system attachments
 // (tool_use / tool_result / thinking / Claude Code's injected attachments
-// like async_hook_response, task_reminder, hook_success). These are
-// rendered as collapsed single-line chips so the user's natural-language
-// dialog isn't drowned by tool/system noise. Also used by Transcript's
-// consecutive-tool grouping to find runs of plumbing entries to collapse.
+// like async_hook_response, task_reminder, hook_success) plus Orca's
+// agent-to-agent wake-up line. These are rendered as collapsed single-line
+// chips so the user's natural-language dialog isn't drowned by tool/system
+// noise. Also used by Transcript's consecutive-tool grouping to find runs
+// of plumbing entries to collapse.
 export function isPureToolEntry(e: Entry): boolean {
   if (e.kind === "attachment") return true;
   if (isToolResultEntry(e)) return true;
+  if (isOrchestrationPingEntry(e)) return true;
   if (e.kind !== "assistant") return false;
   const blocks = e.content;
   if (blocks.length === 0) return true; // empty assistant placeholder
@@ -111,6 +114,7 @@ function pureToolEntrySummary(e: Entry): string {
     return `📎 ${t}`;
   }
   if (e.kind === "user") {
+    if (isOrchestrationPingEntry(e)) return "Agent 互发";
     const blocks = e.content as ContentBlock[];
     const tr = blocks.find((b) => b.type === "tool_result") as
       | ToolResultBlock

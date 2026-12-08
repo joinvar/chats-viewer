@@ -3,7 +3,10 @@ import type { Transcript, Entry, ContentBlock } from "../types";
 import {
   cleanSessionTitle,
   hasMeaningfulTitle,
+  isOrchestrationPingEntry,
+  isOrchestrationPingText,
   isToolResultEntry,
+  orchestrationPingLabel,
 } from "../util";
 import { isPureToolEntry } from "./Entry";
 
@@ -79,6 +82,7 @@ export function TreeView(props: {
         <ToolGroupNode
           key={u[0] + ":tg"}
           uuids={u}
+          copy={toolGroupCopy(u, byUuid)}
           clickedUuid={clickedUuid ?? null}
           trackedUuid={trackedUuid ?? null}
           renderRow={(x) => <Row key={x} uuid={x} isBranchPoint={false} />}
@@ -123,6 +127,7 @@ export function TreeView(props: {
           <ToolGroupNode
             key={uuids[0] + ":tg"}
             uuids={uuids}
+            copy={toolGroupCopy(uuids, byUuid)}
             clickedUuid={clickedUuid ?? null}
             trackedUuid={trackedUuid ?? null}
             renderRow={(u) => <Row key={u} uuid={u} isBranchPoint={false} />}
@@ -188,6 +193,34 @@ export function TreeView(props: {
   );
 }
 
+type ToolGroupCopy = { summary: string; hint: string; collapseHint: string };
+
+// Ping-only runs read as one "Agent 互发" row. Mixed tool runs keep the
+// existing "··· N 步" placeholder.
+function toolGroupCopy(
+  uuids: string[],
+  byUuid: Record<string, Entry>
+): ToolGroupCopy {
+  const pingOnly =
+    uuids.length > 0 &&
+    uuids.every((id) => {
+      const e = byUuid[id];
+      return !!e && isOrchestrationPingEntry(e);
+    });
+  if (pingOnly) {
+    return {
+      summary: orchestrationPingLabel(uuids.length),
+      hint: `${uuids.length} 条 Agent 之间的消息 — 点击展开`,
+      collapseHint: "收起 Agent 互发",
+    };
+  }
+  return {
+    summary: `··· ${uuids.length} 步`,
+    hint: `${uuids.length} 步工具/系统 — 点击展开`,
+    collapseHint: "收起工具步骤",
+  };
+}
+
 // A run of consecutive pure-tool nodes inside a linear chain — collapsed
 // to "··· N 步" by default, matching the chat view's noise reduction.
 // Auto-expands once when the user actively navigates to a node inside it
@@ -198,11 +231,13 @@ export function TreeView(props: {
 // its useState across TreeView re-renders.
 function ToolGroupNode({
   uuids,
+  copy,
   clickedUuid,
   trackedUuid,
   renderRow,
 }: {
   uuids: string[];
+  copy: ToolGroupCopy;
   clickedUuid: string | null;
   trackedUuid: string | null;
   renderRow: (uuid: string) => JSX.Element;
@@ -223,7 +258,7 @@ function ToolGroupNode({
             setUserExpanded(false);
             setAutoExpanded(false);
           }}
-          title="收起工具步骤"
+          title={copy.collapseHint}
         >
           ▾ {uuids.length}
         </button>
@@ -242,9 +277,9 @@ function ToolGroupNode({
       className={"tree-node tree-group" + (tracking ? " tracking" : "")}
       data-uuids={uuids.join(" ")}
       onClick={() => setUserExpanded(true)}
-      title={`${uuids.length} 步工具/系统 — 点击展开`}
+      title={copy.hint}
     >
-      <span className="preview">··· {uuids.length} 步</span>
+      <span className="preview">{copy.summary}</span>
     </button>
   );
 }
@@ -384,8 +419,11 @@ function isPlumbingTreeEntry(e: Entry | undefined): boolean {
 }
 
 // A real user message — a user-role entry carrying actual input, not a
-// tool_result wrapper, skill/meta injection, slash-command setting, or the
-// "[Request interrupted …]" stub Claude inserts on abort.
+// tool_result wrapper, skill/meta injection, slash-command setting, the
+// "[Request interrupted …]" stub Claude inserts on abort, or Orca's
+// agent-to-agent wake-up ("You have N orchestration message…"). Those
+// wake-ups must not split the tree, or a long collaboration shows as a
+// stack of identical rows instead of one agent turn.
 function isRealUserMessage(e: Entry | undefined): boolean {
   if (!e || e.kind !== "user") return false;
   if (e.isMeta || isToolResultEntry(e)) return false;
@@ -393,6 +431,7 @@ function isRealUserMessage(e: Entry | undefined): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("[Request interrupted by user")) return false;
+  if (isOrchestrationPingText(text)) return false;
   return hasMeaningfulTitle(text);
 }
 
@@ -419,6 +458,7 @@ function hasAssistantText(e: Entry | undefined): boolean {
 }
 
 function previewOf(e: Entry): string {
+  if (isOrchestrationPingEntry(e)) return "Agent 互发";
   if (e.kind === "user") {
     if (typeof e.content === "string") {
       return truncate(cleanSessionTitle(e.content, 90) || stripTags(e.content));
