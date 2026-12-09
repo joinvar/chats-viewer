@@ -11,7 +11,7 @@ import type {
   AssistantEntry,
   ContentBlock,
 } from "./types.js";
-import { dirSafe, parseJsonLine } from "./util.js";
+import { dirSafe, parseJsonLine, visibleUserText } from "./util.js";
 import { evictCachedProject, evictCachedSession, summarizeCached } from "./summaryCache.js";
 
 /**
@@ -53,13 +53,7 @@ export function decodeAgentProjectId(id: string): string {
 }
 
 function cleanUserText(raw: string): string {
-  const joined = raw.trim();
-  if (!joined) return "";
-  const queries = [...joined.matchAll(/<user_query>([\s\S]*?)<\/user_query>/g)].map((m) =>
-    m[1].trim()
-  );
-  if (queries.length > 0) return queries.filter(Boolean).join("\n\n");
-  return joined.replace(/<timestamp>[\s\S]*?<\/timestamp>/g, "").trim();
+  return visibleUserText(raw);
 }
 
 function firstUserText(content: any): string {

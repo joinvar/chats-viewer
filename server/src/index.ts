@@ -86,6 +86,7 @@ import {
   invalidateOrcaCache,
 } from "./orca.js";
 import { revealInFileManager } from "./reveal.js";
+import { imageContentType, resolveLocalImage } from "./util.js";
 import {
   listFavoritesResolved,
   upsertFavorite,
@@ -444,6 +445,21 @@ app.post("/api/reveal", async (req, res) => {
     if (!fs.existsSync(target)) return res.status(404).json({ error: "路径不存在" });
     await revealInFileManager(target, isFile);
     res.json({ ok: true });
+  } catch (e: any) {
+    res.status(400).json({ error: e?.message ?? "error" });
+  }
+});
+
+// T3 / Cursor transcripts mention screenshots by absolute path. Serve only
+// image files that already sit in those tools' attachment folders.
+app.get("/api/local-image", (req, res) => {
+  try {
+    const raw = String(req.query.path ?? "");
+    const file = resolveLocalImage(raw);
+    if (!file) return res.status(404).json({ error: "找不到这张图" });
+    res.set("Content-Type", imageContentType(file));
+    res.set("Cache-Control", "private, max-age=3600");
+    fs.createReadStream(file).pipe(res);
   } catch (e: any) {
     res.status(400).json({ error: e?.message ?? "error" });
   }

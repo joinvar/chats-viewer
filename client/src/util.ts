@@ -26,6 +26,75 @@ export function stripSystemReminders(s: string): string {
   return s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
 }
 
+// T3 Code stores the real prompt inside these wrappers. The blocks themselves
+// are agent instructions, not something the person typed.
+// Keep this in sync with server/src/util.ts.
+const T3_NOISE_BLOCKS = [
+  "t3_code_orchestration_instructions",
+  "runtime_info",
+  "pull_request_linking",
+  "workspace_folders",
+  "image_files",
+  "agent_skills",
+  "open_and_recently_viewed_files",
+];
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripXmlBlocks(s: string, names: readonly string[]): string {
+  let out = s;
+  for (const name of names) {
+    const n = escapeRegExp(name);
+    out = out.replace(new RegExp(`<${n}(?:\\s[^>]*)?>[\\s\\S]*?</${n}>`, "gi"), "");
+  }
+  return out;
+}
+
+function innerBlocks(s: string, name: string): string[] {
+  const n = escapeRegExp(name);
+  return [...s.matchAll(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`, "gi"))]
+    .map((m) => m[1].trim())
+    .filter(Boolean);
+}
+
+function unwrapContextHandoff(text: string): string {
+  const trimmed = text.trim();
+  if (!/^Context handoff\b/i.test(trimmed)) return trimmed;
+  const marker = "\nUser message:\n";
+  const idx = trimmed.lastIndexOf(marker);
+  if (idx >= 0) {
+    const msg = trimmed.slice(idx + marker.length).trim();
+    if (msg) return msg;
+  }
+  const hist: string[] = [];
+  const seen = new Set<string>();
+  const re =
+    /\[Historical user;[^\]]*\][ \t]*\r?\n([\s\S]*?)(?=\r?\n\[Historical |\r?\nUser message:|$)/g;
+  let h: RegExpExecArray | null;
+  while ((h = re.exec(trimmed))) {
+    const body = h[1].trim();
+    if (!body || seen.has(body)) continue;
+    seen.add(body);
+    hist.push(body);
+  }
+  if (hist.length) return hist.join("\n\n");
+  return trimmed;
+}
+
+export function visibleUserText(raw: string): string {
+  let s = raw.trim();
+  if (!s) return "";
+  s = s.replace(/<timestamp>[\s\S]*?<\/timestamp>/gi, "");
+  const queries = innerBlocks(s, "user_query");
+  if (queries.length) s = queries.join("\n\n");
+  s = stripXmlBlocks(s, T3_NOISE_BLOCKS);
+  const requests = innerBlocks(s, "user_request");
+  if (requests.length) s = requests.join("\n\n");
+  return unwrapContextHandoff(s).trim();
+}
+
 // Orca wakes an agent with this canned user line when another agent sends
 // mail. The person did not type it. Kept strict so a real message that merely
 // mentions the sentence is left alone.
@@ -55,12 +124,16 @@ export function cleanSessionTitle(
   maxLen = 60
 ): string {
   if (!raw) return "";
+  const extracted = visibleUserText(raw);
+  if (!extracted) return "";
   // Codex injects this before the user's first line. Callers fall through
   // when this returns "".
-  if (raw.trim().startsWith("# AGENTS.md instructions")) return "";
+  if (extracted.trim().startsWith("# AGENTS.md instructions")) return "";
   // Agent-to-agent wake-up. Not a session title.
-  if (isOrchestrationPingText(raw)) return "";
-  let s = raw;
+  if (isOrchestrationPingText(extracted)) return "";
+  let s = extracted;
+  // The picture is shown in the message body. The title only needs the words.
+  s = s.replace(/\[Attached image "[^"]*" is saved at:\s*[^\]]+\]/g, " ");
   s = s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
   // <command-message> just repeats command-name's content, drop the whole
   // block. <local-command-stdout/stderr> are local exec output, also noise.

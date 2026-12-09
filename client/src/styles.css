@@ -1458,12 +1458,51 @@ body.col-resizing * {
   display: inline-block;
   max-width: 100%;
 }
+button.image-block {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.image-zoom {
+  cursor: zoom-in;
+}
 .image-block img {
   display: block;
   max-width: min(520px, 100%);
   max-height: 420px;
   height: auto;
   border-radius: 3px;
+}
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(0, 0, 0, 0.78);
+  cursor: zoom-out;
+}
+.image-lightbox img {
+  max-width: min(1400px, 96vw);
+  max-height: 90vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 4px;
+  cursor: default;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
+}
+.image-lightbox-hint {
+  position: absolute;
+  bottom: 16px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+  pointer-events: none;
 }
 .image-block-missing {
   padding: 6px 10px;

@@ -12,7 +12,7 @@ import type {
   AssistantEntry,
   ContentBlock,
 } from "./types.js";
-import { dirSafe, parseJsonLine } from "./util.js";
+import { dirSafe, parseJsonLine, visibleUserText } from "./util.js";
 import { evictCachedProject, evictCachedSession, summarizeCached } from "./summaryCache.js";
 
 /**
@@ -824,15 +824,13 @@ async function parseGrokChatHistory(
 }
 
 function extractUserContent(content: unknown): string {
-  if (typeof content === "string") return content;
+  if (typeof content === "string") return visibleUserText(content);
   if (!Array.isArray(content)) return "";
   const parts: string[] = [];
   for (const b of content) {
     if (b?.type === "text" && typeof b.text === "string") parts.push(b.text);
   }
-  const joined = parts.join("\n\n").trim();
-  const m = joined.match(/<user_query>([\s\S]*?)<\/user_query>/);
-  return (m ? m[1] : joined).trim();
+  return visibleUserText(parts.join("\n\n"));
 }
 
 // ─── Mutations ──────────────────────────────────────────────────────────────

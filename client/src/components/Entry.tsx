@@ -16,10 +16,12 @@ import { ToolResult } from "./ToolResult";
 import { Thinking } from "./Thinking";
 import { SidechainBlock } from "./Sidechain";
 import { CopyIconButton } from "./CopyIconButton";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   formatTime,
   stripSystemReminders,
+  visibleUserText,
   isToolResultEntry,
   isOrchestrationPingEntry,
   summarizeToolInput,
@@ -187,7 +189,7 @@ function entryCopyText(entry: Entry, toolResult: boolean): string {
   if (toolResult) return "";
   if (entry.kind === "user") {
     const content = (entry as UserEntry).content;
-    if (typeof content === "string") return stripSystemReminders(content);
+    if (typeof content === "string") return stripSystemReminders(visibleUserText(content));
     return textBlocksCopyText(content as ContentBlock[]);
   }
   if (entry.kind === "assistant") {
@@ -200,7 +202,7 @@ function textBlocksCopyText(blocks: ContentBlock[]): string {
   const parts: string[] = [];
   for (const b of blocks) {
     if (b.type === "text" && b.text) {
-      const t = stripSystemReminders(b.text);
+      const t = stripSystemReminders(visibleUserText(b.text));
       if (t) parts.push(t);
     }
   }
@@ -233,7 +235,7 @@ function UserBody({ entry }: { entry: UserEntry }) {
   return (
     <>
       {(entry.content as ContentBlock[]).map((b, i) => {
-        if (b.type === "text") return <Markdown key={i}>{b.text}</Markdown>;
+        if (b.type === "text") return <UserTextContent key={i} text={b.text} />;
         if (b.type === "image")
           return <ImageView key={i} block={b as ImageBlock} />;
         if (b.type === "tool_result")
@@ -254,22 +256,113 @@ function UserBody({ entry }: { entry: UserEntry }) {
   );
 }
 
+const ATTACHED_IMAGE =
+  /\[Attached image "([^"]*)" is saved at:\s*([^\]]+)\]/g;
+
 function UserTextContent({ text }: { text: string }) {
   const reminders: string[] = [];
-  const cleaned = text.replace(
+  const cleaned = visibleUserText(text).replace(
     /<system-reminder>([\s\S]*?)<\/system-reminder>/g,
     (_m, inner) => {
       reminders.push(inner);
       return "";
     }
   );
-  const trimmed = cleaned.trim();
+  const pieces = splitAttachedImages(cleaned.trim());
   return (
     <>
-      {trimmed && <Markdown>{trimmed}</Markdown>}
+      {pieces.map((piece, i) =>
+        piece.kind === "image" ? (
+          <LocalImage key={i} name={piece.name} file={piece.file} />
+        ) : (
+          piece.text.trim() && <Markdown key={i}>{piece.text.trim()}</Markdown>
+        )
+      )}
       {reminders.map((r, i) => (
         <SystemReminderChip key={i} content={r} />
       ))}
+    </>
+  );
+}
+
+function splitAttachedImages(
+  text: string
+): Array<
+  | { kind: "text"; text: string }
+  | { kind: "image"; name: string; file: string }
+> {
+  const pieces: Array<
+    | { kind: "text"; text: string }
+    | { kind: "image"; name: string; file: string }
+  > = [];
+  const re = new RegExp(ATTACHED_IMAGE.source, "g");
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const start = m.index ?? 0;
+    if (start > last) pieces.push({ kind: "text", text: text.slice(last, start) });
+    const file = (m[2] ?? "").trim();
+    if (file) pieces.push({ kind: "image", name: m[1] || "image", file });
+    last = start + m[0].length;
+  }
+  if (last < text.length) pieces.push({ kind: "text", text: text.slice(last) });
+  if (pieces.length === 0 && text) pieces.push({ kind: "text", text });
+  return pieces;
+}
+
+function LocalImage({ name, file }: { name: string; file: string }) {
+  const src = `/api/local-image?path=${encodeURIComponent(file)}`;
+  return <ZoomableImage src={src} alt={name} missingLabel={`${name} 打不开`} />;
+}
+
+function ZoomableImage({
+  src,
+  alt,
+  missingLabel,
+}: {
+  src: string;
+  alt: string;
+  missingLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (broken) {
+    return (
+      <div className="image-block image-block-missing">
+        <span className="badge">image</span>
+        <span className="muted">{missingLabel}</span>
+      </div>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="image-block image-zoom"
+        title="点击放大"
+        onClick={() => setOpen(true)}
+      >
+        <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} />
+      </button>
+      {open &&
+        createPortal(
+          <div className="image-lightbox" onClick={() => setOpen(false)}>
+            <img
+              src={src}
+              alt={alt}
+              onClick={(e) => e.stopPropagation()}
+            />
+            <span className="image-lightbox-hint">点暗处，或按 Esc 关闭</span>
+          </div>,
+          document.body
+        )}
     </>
   );
 }
@@ -357,11 +450,7 @@ function ImageView({ block }: { block: ImageBlock }) {
       </div>
     );
   }
-  return (
-    <div className="image-block">
-      <img src={src} alt={label} loading="lazy" />
-    </div>
-  );
+  return <ZoomableImage src={src} alt={label} missingLabel="(no source)" />;
 }
 
 function imageSrc(block: ImageBlock): string | null {
